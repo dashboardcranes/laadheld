@@ -14,6 +14,12 @@
     "head_sampling_rate": 0.1,
     "redact_query_string": true
   },
+  "triggers": { "crons": ["13 3 * * *"] },
+  "d1_databases": [{
+    "binding": "LAADHELD_ANALYTICS",
+    "database_name": "laadheld-analytics",
+    "database_id": "72089e37-7a5c-49ba-9a53-26731c20d859"
+  }],
   "build": {
     "command": "npm run build"
   },

@@ -78,3 +78,11 @@ Search performance (Web, 3 months selected; available chart 28–29 October): 0 
 This audit adds permanent redirects from HTTP, www and the legacy production workers.dev hostname to the HTTPS canonical domain, preserving paths and query parameters and consolidating guide aliases in one Worker redirect. Local and preview hosts remain usable. Existing upstream www redirects can still add a hop for legacy guide aliases. It also adds BreadcrumbList JSON-LD matching the visible guide navigation and noindex response headers on HTTP errors. Sitemap URLs, accurate titles/descriptions, server-rendered guide text and explicit 404 responses were already present. Sources/licences remain intentionally noindex.
 
 Regression coverage checks GET/HEAD redirects, query preservation, preview hosts, 404 handling and breadcrumb destinations. No DNS, paid services or billing settings are changed. Indexing requests are unnecessary for already indexed unchanged URLs; Google must recrawl to see the new markup. No ranking improvement is guaranteed.
+
+## Laadheld 2.0
+
+- [Inventarisatie, nulmeting, concurrentie en voortgang](docs/laadheld-v2.md)
+- [Analytics, toegang, rapportage en rollback](docs/analytics.md)
+
+Voor een reproduceerbare vergelijking kan dezelfde NDW-invoer worden meegegeven met
+`NDW_TARIFF_FILE` en `NDW_LOCATIONS_FILE`. Gebruik voor normaal onderhoud de bestaande hoofdtak en nachtelijke workflow. Gebruik een geïsoleerde Cloudflare Worker of `npm run dev` voor preview.

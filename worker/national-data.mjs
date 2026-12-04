@@ -1,6 +1,6 @@
-// Official provider rules reviewed 2026-10-25. Retrieval never renews this review.
-const NATIONAL_REVIEW={checked:'2026-10-25',reviewAfter:'2026-11-24'};
-const INCHARGE_PRICES=[.3256,.4903,.4899,.3624,.4619,.5222,.6534,.7744,.4734];
+// Official provider rules reviewed 2026-12-04. Retrieval never renews this review.
+const NATIONAL_REVIEW={checked:'2026-12-04',reviewAfter:'2027-01-03'};
+const INCHARGE_PRICES=[.3256,.4903,.4899,.3624,.4619,.5222,.6534,.7744];
 function nlCoordinates(lon,lat){return typeof lon==='number'&&typeof lat==='number'&&Number.isFinite(lon)&&Number.isFinite(lat)&&lon>=3.1&&lon<=7.6&&lat>=50.5&&lat<=53.7}
 function pointSummary(f){const p=f.properties||{},groups=(p.availabilities||[]).filter(g=>g.power_type==='DC'||String(g.power_type).startsWith('AC'));return {id:f.id,address:p.address||f.id,operator:p.operator_name||'Onbekende exploitant',party:p.cpo_id,coordinates:f.geometry?.coordinates,groups,kw:Math.max(0,...groups.map(g=>Number(g.power_max)/1000||0)),type:groups.some(g=>g.power_type==='DC')?'DC':'AC'}}
 function supportedNetwork(p){return p.id?.startsWith('NL-NUO-')&&p.party==='NUO'&&/^Vattenfall InCharge$/i.test(p.operator)||p.id?.startsWith('NL-FAS-')&&p.party==='FAS'&&/^Fastned$/i.test(p.operator)}
@@ -30,11 +30,11 @@ function nationalOptions(point,tariffs,date){
  if(point.party==='NUO'){
  const price=INCHARGE_PRICES.find(v=>Math.abs(v-prices[0])<=.000061);
  if(price===undefined)return fail('Het actuele paaltarief komt niet overeen met een gecontroleerde officiële InCharge-prijs.');
- options=[{...fields,key:'incharge-own',provider:'vattenfall-incharge',card:'Vattenfall InCharge',kwh:price,condition:'Eigen InCharge-pas op dit InCharge-laadpunt.',source:'Vattenfall officiële eigen-netwerkprijzen + actuele NDW-punt- en tariefkoppeling'}];
+ options=[{...fields,key:'incharge-own',provider:'vattenfall-incharge',card:'Vattenfall InCharge',kwh:price,condition:'Eigen InCharge-pas op dit InCharge-laadpunt.',source:'Vattenfall officiële eigen-netwerkprijzen + actuele NDW-punt- en tariefkoppeling',sourceUrl:'https://incharge.vattenfall.nl/onze-tarieven'}];
  }else{
  if(point.type!=='DC'||point.groups.some(g=>g.power_type!=='DC')||Math.abs(prices[0]-.77)>.000061)return fail('Het actuele Fastned-punttarief wijkt af van de gecontroleerde Nederlandse standaardprijs.');
- options=[{...fields,key:'fastned-direct',provider:'fastned',card:'Fastned · rechtstreeks betalen',kwh:.77,condition:'Betaal met bankpas of creditcard bij Fastned; geen externe laadpas.',source:'Fastned officiële tarieven Nederland + actuele NDW-punt- en tariefkoppeling'},
- {...fields,key:'fastned-app',provider:'fastned',card:'Fastned-app · 10% korting',kwh:.693,condition:'Directe betaalmethode in de Fastned-app, zonder externe laadpas. App-korting gecontroleerd op 25 oktober 2026.',source:'Fastned officiële tarieven en 10% app-korting Nederland + actuele NDW-puntkoppeling'}];
+ options=[{...fields,key:'fastned-direct',provider:'fastned',card:'Fastned · rechtstreeks betalen',kwh:.77,condition:'Betaal met bankpas of creditcard bij Fastned; geen externe laadpas.',source:'Fastned officiële tarieven Nederland + actuele NDW-punt- en tariefkoppeling',sourceUrl:'https://www.fastnedcharging.com/nl/laden/tarieven'},
+ {...fields,key:'fastned-app',provider:'fastned',card:'Fastned-app · 10% korting',kwh:.693,condition:'Directe betaalmethode in de Fastned-app, zonder externe laadpas. De korting geldt bij betalen met de Fastned-app.',source:'Fastned officiële tarieven en 10% app-korting Nederland + actuele NDW-puntkoppeling',sourceUrl:'https://www.fastnedcharging.com/nl/laden/tarieven'}];
  }
  return {...base,status:'ready',options,tariffIds:ids};
 }
