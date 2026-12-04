@@ -1,6 +1,8 @@
 name: Nachtelijke tariefverversing
 on:
   push:
+    branches:
+      - main
     paths:
       - .github/workflows/nightly-refresh.yml
       - scripts/nightly-refresh.mjs
@@ -15,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

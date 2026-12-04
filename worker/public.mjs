@@ -1,9 +1,14 @@
 import app from './index.js';
+import {pruneAnalytics, recordAnalytics, serveAnalytics} from './analytics.mjs';
 
 const alternateHosts = new Set(['www.laadheld.nl', 'laadheld.onlineworker.workers.dev']);
 const guides = new Set(['laadpas-vergelijken', 'laadkosten-berekenen', 'openbaar-laden']);
 
-export default {async fetch(request,env,ctx){
+const analyticsPaths = new Set(['/admin/analytics', '/admin/analytics/data', '/admin/analytics/csv']);
+
+export default {
+ scheduled(_event, env, ctx) { ctx.waitUntil(pruneAnalytics(env)); },
+ async fetch(request,env,ctx){
  const url = new URL(request.url);
  // Consolidate public production aliases without affecting local/preview hosts.
  if (['GET', 'HEAD'].includes(request.method) &&
@@ -16,8 +21,10 @@ export default {async fetch(request,env,ctx){
   if (guides.has(guide)) url.pathname = '/' + guide + '/';
   return Response.redirect(url.href, 301);
  }
+ if (analyticsPaths.has(url.pathname)) return serveAnalytics(request, env);
  const headers=new Headers(request.headers);headers.delete('Authorization');
  const response=await app.fetch(new Request(request,{headers}),env,ctx);
+ recordAnalytics(request, response, env, ctx);
  const result=new Response(response.body,response);
  result.headers.set('Referrer-Policy','same-origin');
  const path=url.pathname;
