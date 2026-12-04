@@ -63,7 +63,9 @@ test('analytics stores only aggregate public counters and gates every report usi
   const login = (key, origin='https://laadheld.nl') => handleDashboardSession(new Request(base+'/login', {
     method:'POST', headers:{Origin:origin}, body:new URLSearchParams({key}),
   }),env);
-  assert.match(await (await serveAnalytics(new Request(base),env)).text(), /Beheersleutel/);
+  const loginPage=await serveAnalytics(new Request(base),env);
+  assert.equal(loginPage.headers.get('Referrer-Policy'),'same-origin');
+  assert.match(await loginPage.text(), /Beheersleutel/);
   assert.equal((await serveAnalytics(new Request(base+'/csv'),env)).status,403);
   assert.equal((await login(env.LAADHELD_DASHBOARD_KEY,'https://other.invalid')).status,403);
   assert.equal((await login('wrong')).status,403);

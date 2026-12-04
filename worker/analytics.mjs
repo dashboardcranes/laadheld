@@ -136,6 +136,7 @@ export async function serveAnalytics(request, env) {
         '<div class="table-scroll"><table><thead><tr><th>Periode (UTC)</th><th>Metriek</th><th>Onderdeel</th><th>Aantal</th></tr></thead><tbody>' + rows +
         '</tbody></table></div>' : '<p>Voor deze periode zijn nog geen metingen beschikbaar.</p>') + '</main></body></html>';
     return reply(html, 'text/html;charset=utf-8', request, {
+      'Referrer-Policy': 'same-origin',
       'Content-Security-Policy': "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     });
   } catch {

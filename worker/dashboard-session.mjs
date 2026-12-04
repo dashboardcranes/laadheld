@@ -20,7 +20,7 @@ export async function hasDashboardSession(request,env) {
 
 export function dashboardLoginPage() {
  return respond('<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Laadheld beheer</title><link rel="stylesheet" href="/style.css"><main class="guide-page"><h1>Laadheld beheer</h1><form method="post" action="/admin/analytics/login"><label>Beheersleutel<input name="key" type="password" maxlength="160" autocomplete="current-password" required></label> <button type="submit">Inloggen</button></form></main></html>',200,{
-  'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+  'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
  });
 }
 
