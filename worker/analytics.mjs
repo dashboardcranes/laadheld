@@ -49,8 +49,10 @@ export async function hasAnalyticsAccess(request, env) {
 }
 
 export function recordAnalytics(request, response, env, ctx) {
-  if (!env.LAADHELD_ANALYTICS || !ctx?.waitUntil || request.method !== 'GET' ||
+  const enabled = (env.LAADHELD_DASHBOARD_KEY?.length ?? 0) >= 32 || (env.ANALYTICS_ACCESS_TEAM && env.ANALYTICS_ACCESS_AUD);
+  if (!enabled || !env.LAADHELD_ANALYTICS || !ctx?.waitUntil || request.method !== 'GET' ||
       request.headers.has('Cf-Access-Jwt-Assertion') ||
+      /(?:^|;\s*)__Host-laadheld-admin=/.test(request.headers.get('Cookie') || '') ||
       /bot|crawler|spider|slurp|headless/i.test(request.headers.get('User-Agent') || '') ||
       /prefetch|prerender/i.test(request.headers.get('Sec-Purpose') || '')) return;
   const path = new URL(request.url).pathname;
