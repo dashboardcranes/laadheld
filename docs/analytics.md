@@ -19,3 +19,11 @@ Een eigen rapportageproces kan `GET /admin/analytics/data?days=7&interval=day` u
 ## Rollback
 
 Verwijder bij een storing de analyticsbinding in de betreffende omgeving of activeer via Cloudflare de vorige geteste Worker-versie. De voor Laadheld 2.0 gemeten productieversie op 4 december 2026 is `c2922846-278d-4485-8fd7-a7912c394dbb`. Controleer vóór een rollback of er sindsdien een recentere goede versie is. De rollback laat D1-gegevens staan. Laat de geplande retentietaak actief voor gegevens die al zijn verzameld, of regel dezelfde retentie via het databasebeheer. Verwijderen van een database vergt een afzonderlijk beheerdersbesluit.
+
+## Eigen inlog zonder Zero Trust
+
+Laadheld ondersteunt ook de aanpak van Visser Beheer. Stel voor Laadheld een aparte willekeurige beheersleutel in als Worker-geheim `LAADHELD_DASHBOARD_KEY`. Gebruik minimaal 32 tekens met een veilige willekeurige generator. Zet de sleutel in een wachtwoordbeheerder en gebruik hem alleen in het beheerdersscherm of om het Worker-geheim in te richten. Deel hem niet via GitHub of chat.
+
+Pas beide migraties toe voordat de databasebinding wordt geactiveerd. Met de sleutel ingesteld gebruikt het dashboard een HttpOnly, Secure en SameSite=Strict-cookie met een maximale duur van acht uur. D1 bewaart de controlewaarde van de sessie en de vervaltijd. De inlogroute begrenst pogingen zonder IP-adressen op te slaan. Uitloggen verwijdert de sessie en vervanging van de sleutel maakt eerdere sessies ongeldig. Controleer het inlogscherm, verlopen en geweigerde sessies en de exports in de afgeschermde omgeving.
+
+Gebruik zonder Cloudflare Access de beheerlogin voor CSV en handmatige rapportage. De Cloudflare Access-service-tokenroute hierboven geldt uitsluitend voor de optionele Access-configuratie.

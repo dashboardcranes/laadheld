@@ -1,4 +1,5 @@
 import app from './index.js';
+import {handleDashboardSession} from './dashboard-session.mjs';
 import {pruneAnalytics, recordAnalytics, serveAnalytics} from './analytics.mjs';
 
 const alternateHosts = new Set(['www.laadheld.nl', 'laadheld.onlineworker.workers.dev']);
@@ -21,6 +22,7 @@ export default {
   if (guides.has(guide)) url.pathname = '/' + guide + '/';
   return Response.redirect(url.href, 301);
  }
+ if (url.pathname === '/admin/analytics/login' || url.pathname === '/admin/analytics/logout') return handleDashboardSession(request, env);
  if (analyticsPaths.has(url.pathname)) return serveAnalytics(request, env);
  const headers=new Headers(request.headers);headers.delete('Authorization');
  const response=await app.fetch(new Request(request,{headers}),env,ctx);

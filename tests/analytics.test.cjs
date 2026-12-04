@@ -8,9 +8,12 @@ test('analytics stores only aggregate public counters and gates every report usi
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(readFileSync('migrations/0001_analytics.sql', 'utf8'));
+  db.exec(readFileSync('migrations/0002_dashboard_sessions.sql', 'utf8'));
   const binding = {
+    batch: async statements => Promise.all(statements.map(statement => statement.run())),
     prepare(sql) {
       return { bind: (...args) => ({
+        first: () => db.prepare(sql).get(...args),
         run: () => db.prepare(sql).run(...args),
         all: () => ({ results: db.prepare(sql).all(...args) }),
       }) };
@@ -54,6 +57,27 @@ test('analytics stores only aggregate public counters and gates every report usi
     assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
     assert.match(await response.text(), /adreszoekopdracht/);
   }
+  const {handleDashboardSession} = await import('../worker/dashboard-session.mjs');
+  env.LAADHELD_DASHBOARD_KEY = 'test-key-with-at-least-thirty-two-characters';
+  const base = 'https://laadheld.nl/admin/analytics';
+  const login = (key, origin='https://laadheld.nl') => handleDashboardSession(new Request(base+'/login', {
+    method:'POST', headers:{Origin:origin}, body:new URLSearchParams({key}),
+  }),env);
+  assert.match(await (await serveAnalytics(new Request(base),env)).text(), /Beheersleutel/);
+  assert.equal((await serveAnalytics(new Request(base+'/csv'),env)).status,403);
+  assert.equal((await login(env.LAADHELD_DASHBOARD_KEY,'https://other.invalid')).status,403);
+  assert.equal((await login('wrong')).status,403);
+  const loggedIn=await login(env.LAADHELD_DASHBOARD_KEY);
+  assert.equal(loggedIn.status,303);
+  const cookie=loggedIn.headers.get('Set-Cookie');
+  assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/);
+  const cookieHeader={Cookie:cookie.split(';')[0]};
+  assert.equal((await serveAnalytics(new Request(base+'/csv',{headers:cookieHeader}),env)).status,200);
+  assert.doesNotMatch(JSON.stringify(db.prepare('select * from analytics_sessions').all()),new RegExp(cookieHeader.Cookie.split('=')[1]));
+  await handleDashboardSession(new Request(base+'/logout',{method:'POST',headers:{...cookieHeader,Origin:'https://laadheld.nl'}}),env);
+  assert.equal((await serveAnalytics(new Request(base+'/csv',{headers:cookieHeader}),env)).status,403);
+  for(let i=0;i<10;i++)assert.equal((await login('wrong')).status,403);
+  assert.equal((await login('wrong')).status,429);
   db.exec("insert into analytics_hourly values ('2020-01-01T04', 'page', '/', 1)");
   await pruneAnalytics(env);
   assert.equal(db.prepare('select count(*) AS total from analytics_hourly').get().total, 1);

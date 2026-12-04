@@ -1,3 +1,5 @@
+import {dashboardLoginPage, hasDashboardSession} from './dashboard-session.mjs';
+
 const pagePaths = new Set(['/', '/laadpas-vergelijken/', '/laadkosten-berekenen/', '/openbaar-laden/', '/bronnen.html']);
 const apiPaths = new Map([
   ['/api/national/search', 'adreszoekopdracht'],
@@ -75,14 +77,24 @@ function offsetHour(days) {
 
 export async function pruneAnalytics(env) {
   if (!env.LAADHELD_ANALYTICS) return;
-  await env.LAADHELD_ANALYTICS.prepare('DELETE FROM analytics_hourly WHERE hour < ?').bind(offsetHour(89)).run();
+  const db = env.LAADHELD_ANALYTICS;
+  const now = Math.floor(Date.now() / 1000);
+  await db.batch([
+    db.prepare('DELETE FROM analytics_hourly WHERE hour < ?').bind(offsetHour(89)),
+    db.prepare('DELETE FROM analytics_sessions WHERE expires_at <= ?').bind(now),
+    db.prepare('DELETE FROM analytics_login_limits WHERE bucket < ?').bind(Math.floor(now / 900) - 1),
+  ]);
 }
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 export async function serveAnalytics(request, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return restricted('Methode niet toegestaan', 405);
-  if (!await hasAnalyticsAccess(request, env)) return restricted('Toegang geweigerd', 403);
+  const access = env.LAADHELD_DASHBOARD_KEY ? await hasDashboardSession(request, env) : await hasAnalyticsAccess(request, env);
+  if (!access) {
+    if (request.method === 'GET' && env.LAADHELD_DASHBOARD_KEY && env.LAADHELD_ANALYTICS && new URL(request.url).pathname === '/admin/analytics') return dashboardLoginPage();
+    return restricted('Toegang geweigerd', 403);
+  }
   if (!env.LAADHELD_ANALYTICS) return restricted('Analytics is nog niet geconfigureerd', 503);
   const url = new URL(request.url);
   const days = Number(url.searchParams.get('days') ?? 7);
@@ -114,7 +126,7 @@ export async function serveAnalytics(request, env) {
     const rows = results.map(row => '<tr>' + [row.period, row.metric, row.dimension, row.hits].map(value => '<td>' + escapeHtml(value) + '</td>').join('') + '</tr>').join('');
     const html = '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>Laadheld analytics</title><link rel="stylesheet" href="/style.css"><body><main class="guide-page">' +
-      '<h1>Laadheld analytics</h1><p>Geaggregeerde verzoeken in UTC. Herkenbare bots worden uitgesloten. ' +
+      '<h1>Laadheld analytics</h1>' + (env.LAADHELD_DASHBOARD_KEY ? '<form method="post" action="/admin/analytics/logout"><button type="submit">Uitloggen</button></form>' : '') + '<p>Geaggregeerde verzoeken in UTC. Herkenbare bots worden uitgesloten. ' +
       'Herhaald laden kan meerdere paginaweergaven tellen. Tariefopvragingen meten het openen van een prijs bij een laadpunt.</p>' +
       '<nav aria-label="Rapportageperiode">' + links + '</nav><h2>Afgelopen ' + days + ' dagen</h2>' +
       '<p><a href="?days=' + days + '&amp;interval=day">Per dag</a> · <a href="?days=' + days + '&amp;interval=hour">Per uur</a> · ' +
@@ -124,7 +136,7 @@ export async function serveAnalytics(request, env) {
         '<div class="table-scroll"><table><thead><tr><th>Periode (UTC)</th><th>Metriek</th><th>Onderdeel</th><th>Aantal</th></tr></thead><tbody>' + rows +
         '</tbody></table></div>' : '<p>Voor deze periode zijn nog geen metingen beschikbaar.</p>') + '</main></body></html>';
     return reply(html, 'text/html;charset=utf-8', request, {
-      'Content-Security-Policy': "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     });
   } catch {
     return restricted('Analytics tijdelijk niet beschikbaar', 503);
