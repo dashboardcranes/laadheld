@@ -1,7 +1,7 @@
 {
   "source": "https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz",
-  "requestedAt": "2026-12-15T22:04:01.287Z",
-  "sourceModified": "Tue, 15 Dec 2026 19:50:00 GMT",
-  "count": 111393,
-  "sha256": "31236c2313d6779b603b1d1d8fe0b67a09f74ad9551dca144f725fb9e6a01571"
+  "requestedAt": "2026-12-16T13:42:45.579Z",
+  "sourceModified": "Wed, 16 Dec 2026 13:36:00 GMT",
+  "count": 111481,
+  "sha256": "cf9710c9d80417dc41b8b6ac4d4f0bf234993143e8a51159a2bd8cb832a7e101"
 }
