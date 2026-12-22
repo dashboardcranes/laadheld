@@ -36,7 +36,7 @@ async function searchPlaces(q){
  const seen=new Set();return [...areas,...regular].filter(p=>{const key=p.id||p.label;if(seen.has(key))return false;seen.add(key);return true}).slice(0,5).map(({label,coordinates})=>({label,coordinates}));
 }
 export default {async fetch(request,env,ctx){let u=new URL(request.url),path=u.pathname;if(!['GET','HEAD'].includes(request.method))return json({error:'Methode niet toegestaan'},405);try{
-const guides=['laadpas-vergelijken','laadkosten-berekenen','openbaar-laden'];
+const guides=['laadpas-vergelijken','laadkosten-berekenen','openbaar-laden','laden-den-haag','laden-rotterdam','laden-amsterdam','laden-utrecht','laden-delft'];
 if(path==='/favicon.ico')return Response.redirect(u.origin+'/favicon.svg',301);
 if(path==='/index.html')return Response.redirect(u.origin+'/'+u.search,301);
 for(const guide of guides){if(path==='/'+guide||path==='/'+guide+'.html')return Response.redirect(u.origin+'/'+guide+'/'+u.search,301);if(path==='/'+guide+'/')path='/'+guide+'.html';}

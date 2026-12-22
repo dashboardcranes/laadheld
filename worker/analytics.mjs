@@ -1,6 +1,6 @@
 import {dashboardLoginPage, hasDashboardSession} from './dashboard-session.mjs';
 
-const pagePaths = new Set(['/', '/laadpas-vergelijken/', '/laadkosten-berekenen/', '/openbaar-laden/', '/bronnen.html']);
+const pagePaths = new Set(['/', '/laadpas-vergelijken/', '/laadkosten-berekenen/', '/openbaar-laden/', '/bronnen.html', '/laden-den-haag/', '/laden-rotterdam/', '/laden-amsterdam/', '/laden-utrecht/', '/laden-delft/']);
 const apiPaths = new Map([
   ['/api/national/search', 'adreszoekopdracht'],
   ['/api/national/quote', 'tariefopvraging'],
@@ -48,7 +48,7 @@ export async function hasAnalyticsAccess(request, env) {
   }
 }
 
-export function recordAnalytics(request, response, env, ctx) {
+export function recordAnalytics(request, response, env, ctx, outboundProvider = null) {
   const userAgent = request.headers.get('User-Agent') || '';
   const synthetic = /^Laadheld-(?:Headless-Check|Healthcheck)\/\d+(?:\.\d+)*$/i.test(userAgent);
   const enabled = (env.LAADHELD_DASHBOARD_KEY?.length ?? 0) >= 32 || (env.ANALYTICS_ACCESS_TEAM && env.ANALYTICS_ACCESS_AUD);
@@ -60,17 +60,18 @@ export function recordAnalytics(request, response, env, ctx) {
   const path = new URL(request.url).pathname;
   const api = apiPaths.get(path);
   const page = pagePaths.has(path) && response.ok && response.headers.get('Content-Type')?.startsWith('text/html');
-  if ((!api && !page) || (synthetic && !api)) return;
+  const outbound = outboundProvider && path === '/go/' + outboundProvider && response.status === 302;
+  if ((!api && !page && !outbound) || (synthetic && !api)) return;
   const hour = new Date().toISOString().slice(0, 13);
   const statusClass = response.ok ? 'ok' : response.status >= 500 ? '5xx' : response.status >= 400 ? '4xx' : 'overig';
-  const metric = page ? 'paginaweergave' : synthetic ? 'api-test-' + statusClass :
+  const metric = outbound ? 'aanbieder-doorklik' : page ? 'paginaweergave' : synthetic ? 'api-test-' + statusClass :
     response.ok ? 'api-opvraging' : 'api-fout-' + statusClass;
   ctx.waitUntil((async () => {
     try {
       await env.LAADHELD_ANALYTICS.prepare(
         'INSERT INTO analytics_hourly (hour, metric, dimension) VALUES (?, ?, ?) ' +
         'ON CONFLICT (hour, metric, dimension) DO UPDATE SET hits = hits + 1',
-      ).bind(hour, metric, page ? path : api).run();
+      ).bind(hour, metric, outbound ? outboundProvider : page ? path : api).run();
     } catch {
       console.warn('Analytics-teller tijdelijk onbeschikbaar');
     }
@@ -151,6 +152,7 @@ export async function serveAnalytics(request, env) {
       '<p><a href="?days=' + days + '&amp;interval=day">Per dag</a> · <a href="?days=' + Math.min(days, 89) + '&amp;interval=hour">Per uur</a> · ' +
       '<a href="/admin/analytics/csv?days=' + days + '&amp;interval=' + interval + '">CSV downloaden</a></p>' +
       (rows ? '<ul><li>Paginaweergaven: ' + (totals.paginaweergave || 0) + '</li><li>API-opvragingen: ' + (totals['api-opvraging'] || 0) +
+        '</li><li>Doorkliks naar aanbieders (geen bevestigde aanvragen): ' + (totals['aanbieder-doorklik'] || 0) +
         '</li><li>API 4xx (afgewezen verzoeken): ' + (totals['api-fout-4xx'] || 0) +
         '</li><li>API 5xx (server- of bronfouten): ' + (totals['api-fout-5xx'] || 0) +
         '</li><li>API overige niet-succesvolle antwoorden: ' + (totals['api-fout-overig'] || 0) +

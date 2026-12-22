@@ -25,3 +25,17 @@
 
 /* Respect motion preferences and keep selected charging-point details usable with a mobile keyboard. */
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* A short search-first entry; the detailed calculator stays available. */
+.hero.hero-compact{display:block;padding:10px 0 16px}
+.hero.hero-compact h1{font-size:clamp(31px,4vw,48px);margin:8px 0 6px;letter-spacing:-1.3px}
+.hero.hero-compact p{max-width:76ch;margin:0;font-size:15px}
+.quick-section .national-search{margin:0 0 10px;background:transparent;padding:0}
+.quick-section #quick-result{min-height:0}
+.quick-section #quick-query{min-height:48px}
+.provider-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.provider-actions a{font-size:13px;font-weight:650}
+@media(min-width:850px){.national-search{display:grid;grid-template-columns: minmax(0,2fr) minmax(100px,.6fr) auto;gap:0 14px;align-items:start}.national-search>.actions{align-self:start;margin-top:34px}.national-search>p{grid-column:1/-1;margin:4px 0}}
+@media(max-width:720px){header,main{padding:14px}.hero.hero-compact{padding:5px 0 14px}.hero.hero-compact h1{font-size:32px}.quick-section{padding:16px}.national-search>.actions button{flex:1;min-height:44px}}
+
+@media(max-width:700px){.quick-section .quick-basic{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-basic>label:nth-child(1),.quick-basic>label:nth-child(2){grid-column:1/-1}}

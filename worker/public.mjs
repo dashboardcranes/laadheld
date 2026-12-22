@@ -1,9 +1,10 @@
 import app from './index.js';
 import {handleDashboardSession} from './dashboard-session.mjs';
 import {pruneAnalytics, recordAnalytics, serveAnalytics} from './analytics.mjs';
+import {outboundResponse} from './outbound.mjs';
 
 const alternateHosts = new Set(['www.laadheld.nl', 'laadheld.onlineworker.workers.dev']);
-const guides = new Set(['laadpas-vergelijken', 'laadkosten-berekenen', 'openbaar-laden']);
+const guides = new Set(['laadpas-vergelijken', 'laadkosten-berekenen', 'openbaar-laden', 'laden-den-haag', 'laden-rotterdam', 'laden-amsterdam', 'laden-utrecht', 'laden-delft']);
 
 const analyticsPaths = new Set(['/admin/analytics', '/admin/analytics/data', '/admin/analytics/csv']);
 
@@ -24,6 +25,8 @@ export default {
  }
  if (url.pathname === '/admin/analytics/login' || url.pathname === '/admin/analytics/logout') return handleDashboardSession(request, env);
  if (analyticsPaths.has(url.pathname)) return serveAnalytics(request, env);
+ const outbound=outboundResponse(request);
+ if(outbound){if(outbound.slug)recordAnalytics(request,outbound.response,env,ctx,outbound.slug);return outbound.response;}
  const headers=new Headers(request.headers);headers.delete('Authorization');
  const response=await app.fetch(new Request(request,{headers}),env,ctx);
  recordAnalytics(request, response, env, ctx);

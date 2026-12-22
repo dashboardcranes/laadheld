@@ -31,3 +31,7 @@ Gebruik zonder Cloudflare Access de beheerlogin voor CSV en handmatige rapportag
 ## Release analyticsverbetering
 
 Pas vóór de release migratie 0003 toe op de bestaande analyticsdatabase. Controleer het aantal bestaande uurregels en hun som vóór en na de migratie (geen verplaatsing bij migratie; pas de scheduled handler archiveert). Test zowel de beheerlogin als JSON/CSV. Cloudflare Web Analytics staat volgens de Cloudflare-zoneconfiguratie voor laadheld.nl ingeschakeld op 22 december 2026. Dit is een afzonderlijke bezoekermeting en geen onderdeel van de D1-teller; controleer werkelijke metingen in Cloudflare. Geen tweede meting of snippet installeren.
+
+## Doorkliks naar aanbieders
+
+De metriek `aanbieder-doorklik` telt een GET naar een vaste eigen route `/go/<aanbieder>`, met een vaste officiële bestemming. De teller bewaart uitsluitend de vaste aanbiedersleutel en het uur, nooit zoektermen, verwijzende URL’s of klantgegevens. Head-, prefetch-, bot- en gemarkeerde testverzoeken tellen niet mee. De doorkliks zijn geen unieke bezoekers of bevestigde aanvragen. Prijsrangschikking blijft ongewijzigd. Routes zijn in deze fase directe, onbetaalde links; voeg pas na partnergoedkeuring een gemarkeerde affiliate-link toe.
