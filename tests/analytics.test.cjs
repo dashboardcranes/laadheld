@@ -9,8 +9,9 @@ test('analytics stores only aggregate public counters and gates every report usi
   t.after(() => db.close());
   db.exec(readFileSync('migrations/0001_analytics.sql', 'utf8'));
   db.exec(readFileSync('migrations/0002_dashboard_sessions.sql', 'utf8'));
+  db.exec(readFileSync('migrations/0003_analytics_daily.sql', 'utf8'));
   const binding = {
-    batch: async statements => Promise.all(statements.map(statement => statement.run())),
+    batch: async statements => {db.exec('BEGIN');try{const results=statements.map(statement=>statement.run());db.exec('COMMIT');return results}catch(error){db.exec('ROLLBACK');throw error}},
     prepare(sql) {
       return { bind: (...args) => ({
         first: () => db.prepare(sql).get(...args),
@@ -83,4 +84,26 @@ test('analytics stores only aggregate public counters and gates every report usi
   db.exec("insert into analytics_hourly values ('2020-01-01T04', 'page', '/', 1)");
   await pruneAnalytics(env);
   assert.equal(db.prepare('select count(*) AS total from analytics_hourly').get().total, 1);
+  assert.equal(db.prepare("select hits from analytics_daily where day='2020-01-01'").get().hits,1);
+  const oldDay=new Date(Date.now()-100*86400000).toISOString().slice(0,10);
+  db.prepare("insert into analytics_hourly values (?, 'api-fout', 'adreszoekopdracht', 7)").run(oldDay+'T04');
+  db.prepare("insert into analytics_hourly values (?, 'api-fout', 'adreszoekopdracht', 14)").run(oldDay+'T05');
+  // A failed archive must never delete old data.
+  db.exec("CREATE TRIGGER reject_archive BEFORE INSERT ON analytics_daily BEGIN SELECT RAISE(ABORT, 'archive failed'); END;");
+  await assert.rejects(pruneAnalytics(env),/archive failed/);
+  assert.equal(db.prepare("select sum(hits) AS hits from analytics_hourly where hour like ?").get(oldDay+'%').hits,21);
+  db.exec("DROP TRIGGER reject_archive");
+  await pruneAnalytics(env);
+  await pruneAnalytics(env);
+  assert.equal(db.prepare("select hits from analytics_daily where day=?").get(oldDay).hits,21);
+  const historic=await (await serveAnalytics(new Request(base+'/data?days=365&interval=day',{headers:{'Cf-Access-Jwt-Assertion':jwt}}),{...env,LAADHELD_DASHBOARD_KEY:undefined})).json();
+  assert.equal(historic.rows.find(r=>r.period===oldDay).hits,21);
+  assert.equal((await serveAnalytics(new Request(base+'/data?days=365&interval=hour',{headers:{'Cf-Access-Jwt-Assertion':jwt}}),{...env,LAADHELD_DASHBOARD_KEY:undefined})).status,400);
+  const statuses=[200,400,404,500,503,302];const start=tasks.length;
+  for(const status of statuses)recordAnalytics(fakeSearch,new Response(null,{status}),env,ctx);
+  for(const status of statuses)recordAnalytics(new Request(fakeSearch,{headers:{'User-Agent':'Laadheld-Headless-Check/1.0'}}),new Response(null,{status}),env,ctx);
+  await Promise.all(tasks.slice(start));
+  const recent=Object.fromEntries(db.prepare('select metric,sum(hits) as hits from analytics_hourly group by metric').all().map(row=>[row.metric,row.hits]));
+  assert.deepEqual(recent,{'api-fout-4xx':2,'api-fout-5xx':2,'api-fout-overig':1,'api-opvraging':3,'api-test-4xx':2,'api-test-5xx':2,'api-test-ok':1,'api-test-overig':1});
+  assert.equal(db.prepare("select sum(hits) as hits from analytics_daily where metric='api-fout'").get().hits,21);
 });

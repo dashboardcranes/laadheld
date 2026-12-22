@@ -49,18 +49,22 @@ export async function hasAnalyticsAccess(request, env) {
 }
 
 export function recordAnalytics(request, response, env, ctx) {
+  const userAgent = request.headers.get('User-Agent') || '';
+  const synthetic = /^Laadheld-(?:Headless-Check|Healthcheck)\/\d+(?:\.\d+)*$/i.test(userAgent);
   const enabled = (env.LAADHELD_DASHBOARD_KEY?.length ?? 0) >= 32 || (env.ANALYTICS_ACCESS_TEAM && env.ANALYTICS_ACCESS_AUD);
   if (!enabled || !env.LAADHELD_ANALYTICS || !ctx?.waitUntil || request.method !== 'GET' ||
       request.headers.has('Cf-Access-Jwt-Assertion') ||
       /(?:^|;\s*)__Host-laadheld-admin=/.test(request.headers.get('Cookie') || '') ||
-      /bot|crawler|spider|slurp|headless/i.test(request.headers.get('User-Agent') || '') ||
+      (!synthetic && /bot|crawler|spider|slurp|headless/i.test(userAgent)) ||
       /prefetch|prerender/i.test(request.headers.get('Sec-Purpose') || '')) return;
   const path = new URL(request.url).pathname;
   const api = apiPaths.get(path);
   const page = pagePaths.has(path) && response.ok && response.headers.get('Content-Type')?.startsWith('text/html');
-  if (!api && !page) return;
+  if ((!api && !page) || (synthetic && !api)) return;
   const hour = new Date().toISOString().slice(0, 13);
-  const metric = page ? 'paginaweergave' : response.ok ? 'api-opvraging' : 'api-fout';
+  const statusClass = response.ok ? 'ok' : response.status >= 500 ? '5xx' : response.status >= 400 ? '4xx' : 'overig';
+  const metric = page ? 'paginaweergave' : synthetic ? 'api-test-' + statusClass :
+    response.ok ? 'api-opvraging' : 'api-fout-' + statusClass;
   ctx.waitUntil((async () => {
     try {
       await env.LAADHELD_ANALYTICS.prepare(
@@ -81,8 +85,15 @@ export async function pruneAnalytics(env) {
   if (!env.LAADHELD_ANALYTICS) return;
   const db = env.LAADHELD_ANALYTICS;
   const now = Math.floor(Date.now() / 1000);
+  const cutoff = offsetHour(89).slice(0, 10) + 'T00';
+  // D1 batch is atomic: if archiving fails, deletion fails too. Repeating the
+  // job safely processes only rows still present; completed days cannot double-count.
   await db.batch([
-    db.prepare('DELETE FROM analytics_hourly WHERE hour < ?').bind(offsetHour(89)),
+    db.prepare('INSERT INTO analytics_daily (day, metric, dimension, hits) ' +
+      'SELECT substr(hour, 1, 10), metric, dimension, sum(hits) FROM analytics_hourly WHERE hour < ? ' +
+      'GROUP BY substr(hour, 1, 10), metric, dimension ' +
+      'ON CONFLICT(day, metric, dimension) DO UPDATE SET hits = hits + excluded.hits').bind(cutoff),
+    db.prepare('DELETE FROM analytics_hourly WHERE hour < ?').bind(cutoff),
     db.prepare('DELETE FROM analytics_sessions WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM analytics_login_limits WHERE bucket < ?').bind(Math.floor(now / 900) - 1),
   ]);
@@ -101,14 +112,20 @@ export async function serveAnalytics(request, env) {
   const url = new URL(request.url);
   const days = Number(url.searchParams.get('days') ?? 7);
   const interval = url.searchParams.get('interval') ?? 'day';
-  if (!Number.isInteger(days) || days < 1 || days > 89 || !['hour', 'day'].includes(interval)) {
+  if (!Number.isInteger(days) || days < 1 || days > (interval === 'hour' ? 89 : 730) || !['hour', 'day'].includes(interval)) {
     return restricted('Ongeldige rapportageperiode of tijdseenheid', 400);
   }
   try {
-    const { results } = await env.LAADHELD_ANALYTICS.prepare(
-      'SELECT substr(hour, 1, ?) AS period, metric, dimension, sum(hits) AS hits ' +
-      'FROM analytics_hourly WHERE hour >= ? GROUP BY period, metric, dimension ORDER BY period DESC, metric, dimension',
-    ).bind(interval === 'day' ? 10 : 13, offsetHour(days)).all();
+    const db = env.LAADHELD_ANALYTICS;
+    const sinceDay = offsetHour(days - 1).slice(0, 10);
+    const { results } = interval === 'hour' ? await db.prepare(
+      'SELECT hour AS period, metric, dimension, hits FROM analytics_hourly WHERE hour >= ? ORDER BY period DESC, metric, dimension',
+    ).bind(offsetHour(days)).all() : await db.prepare(
+      'SELECT period, metric, dimension, sum(hits) AS hits FROM (' +
+      'SELECT day AS period, metric, dimension, hits FROM analytics_daily WHERE day >= ? UNION ALL ' +
+      'SELECT substr(hour, 1, 10) AS period, metric, dimension, hits FROM analytics_hourly WHERE hour >= ?' +
+      ') GROUP BY period, metric, dimension ORDER BY period DESC, metric, dimension',
+    ).bind(sinceDay, sinceDay + 'T00').all();
 
     if (url.pathname.endsWith('/data')) {
       return reply(JSON.stringify({ days, interval, timezone: 'UTC', rows: results }), 'application/json', request);
@@ -124,17 +141,22 @@ export async function serveAnalytics(request, env) {
       sum[row.metric] = (sum[row.metric] || 0) + row.hits;
       return sum;
     }, Object.create(null));
-    const links = [1, 7, 30, 89].map(period => '<a href="?days=' + period + '&amp;interval=' + interval + '">' + period + ' dagen</a>').join(' · ');
+    const links = (interval === 'hour' ? [1, 7, 30, 89] : [1, 7, 30, 89, 180, 365, 730]).map(period => '<a href="?days=' + period + '&amp;interval=' + interval + '">' + period + ' dagen</a>').join(' · ');
     const rows = results.map(row => '<tr>' + [row.period, row.metric, row.dimension, row.hits].map(value => '<td>' + escapeHtml(value) + '</td>').join('') + '</tr>').join('');
     const html = '<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>Laadheld analytics</title><link rel="stylesheet" href="/style.css"><body><main class="guide-page">' +
-      '<h1>Laadheld analytics</h1>' + (env.LAADHELD_DASHBOARD_KEY ? '<form method="post" action="/admin/analytics/logout"><button type="submit">Uitloggen</button></form>' : '') + '<p>Geaggregeerde verzoeken in UTC. Herkenbare bots worden uitgesloten. ' +
-      'Herhaald laden kan meerdere paginaweergaven tellen. Tariefopvragingen meten het openen van een prijs bij een laadpunt.</p>' +
+      '<h1>Laadheld analytics</h1>' + (env.LAADHELD_DASHBOARD_KEY ? '<form method="post" action="/admin/analytics/logout"><button type="submit">Uitloggen</button></form>' : '') + '<p>Geaggregeerde verzoeken in UTC. Herkenbare bots worden uitgesloten; gemarkeerde eigen API-tests worden apart geteld. ' +
+      'Herhaald laden kan meerdere paginaweergaven tellen; dit zijn geen unieke bezoekers. Tariefopvragingen meten het openen van een prijs bij een laadpunt. Dagtotalen blijven beschikbaar na het vervallen van uurdetails.</p>' +
       '<nav aria-label="Rapportageperiode">' + links + '</nav><h2>Afgelopen ' + days + ' dagen</h2>' +
-      '<p><a href="?days=' + days + '&amp;interval=day">Per dag</a> · <a href="?days=' + days + '&amp;interval=hour">Per uur</a> · ' +
+      '<p><a href="?days=' + days + '&amp;interval=day">Per dag</a> · <a href="?days=' + Math.min(days, 89) + '&amp;interval=hour">Per uur</a> · ' +
       '<a href="/admin/analytics/csv?days=' + days + '&amp;interval=' + interval + '">CSV downloaden</a></p>' +
       (rows ? '<ul><li>Paginaweergaven: ' + (totals.paginaweergave || 0) + '</li><li>API-opvragingen: ' + (totals['api-opvraging'] || 0) +
-        '</li><li>API-fouten: ' + (totals['api-fout'] || 0) + '</li></ul>' +
+        '</li><li>API 4xx (afgewezen verzoeken): ' + (totals['api-fout-4xx'] || 0) +
+        '</li><li>API 5xx (server- of bronfouten): ' + (totals['api-fout-5xx'] || 0) +
+        '</li><li>API overige niet-succesvolle antwoorden: ' + (totals['api-fout-overig'] || 0) +
+        '</li><li>Historische API-fouten (status onbekend): ' + (totals['api-fout'] || 0) +
+        '</li><li>Eigen API-tests (succes / 4xx / 5xx / overig): ' +
+        ['ok','4xx','5xx','overig'].map(key=>totals['api-test-'+key]||0).join(' / ') + '</li></ul>' +
         '<div class="table-scroll"><table><thead><tr><th>Periode (UTC)</th><th>Metriek</th><th>Onderdeel</th><th>Aantal</th></tr></thead><tbody>' + rows +
         '</tbody></table></div>' : '<p>Voor deze periode zijn nog geen metingen beschikbaar.</p>') + '</main></body></html>';
     return reply(html, 'text/html;charset=utf-8', request, {

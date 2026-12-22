@@ -21,3 +21,24 @@ test('OCPI takes the first matching price per dimension without double counting'
  assert.equal(model.kwh,.484);
  assert.equal(model.start,1.21);
 });
+
+test('district searches promote exact named PDOK areas without changing ordinary street or postcode ordering',async t=>{
+ const {default:w}=await load(),ctx={waitUntil(){}},calls=[];
+ const make=(type,name,coordinate,fields={})=>({type,id:name,weergavenaam:name,centroide_ll:'POINT('+coordinate+')',...fields});
+ t.mock.method(global,'fetch',async url=>{
+  const u=new URL(url); calls.push(u);
+  const q=u.searchParams.get('q'),area=u.searchParams.get('fq').includes('wijk');
+  const docs=q==='Scheveningen' ? area ? [
+   make('buurt','Oud Scheveningen', '4.27 52.10',{buurtnaam:'Oud Scheveningen'}),
+   make('wijk','Wijk 07 Scheveningen, Den Haag','4.2734 52.1042',{wijknaam:'Wijk 07 Scheveningen'})
+  ]:[make('weg','Klein Scheveningen, Kropswolde','6.704 53.144',{straatnaam:'Klein Scheveningen'})]:
+  q==='Delft'?[make('woonplaats','Delft, Delft','4.36 52.01',{woonplaatsnaam:'Delft'})]:
+  [make('adres','Stationsplein 19','4.9 52.37')];
+  return Response.json({response:{docs}});
+ });
+ const search=async q=>(await (await w.fetch(new Request('https://x/api/national/search?'+new URLSearchParams({q})),{},ctx)).json()).places;
+ assert.equal((await search('Scheveningen'))[0].label,'Wijk 07 Scheveningen, Den Haag');
+ assert.equal((await search('Delft'))[0].label,'Delft, Delft');
+ assert.equal((await search('1012AB'))[0].label,'Stationsplein 19');
+ assert.equal(calls.length,4);
+});
