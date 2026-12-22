@@ -52,4 +52,7 @@ state=seed();try{let raw=localStorage.getItem(key);if(raw){let s=JSON.parse(raw)
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 
-document.addEventListener('click',e=>{if(e.target.closest('a[href="#werkplek"]'))$('advanced-comparison').open=true});
+function openComparisonForHash(hash){if(hash==='#werkplek'||hash==='#catalog'||hash==='#zakelijk'){ $('advanced-comparison').open=true;if(hash==='#zakelijk')$('zakelijk').open=true;}}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href="#werkplek"],a[href="#catalog"],a[href="#zakelijk"]');if(a)openComparisonForHash(a.getAttribute('href'))});
+window.addEventListener('hashchange',()=>openComparisonForHash(location.hash));
+openComparisonForHash(location.hash);

@@ -39,3 +39,23 @@
 @media(max-width:720px){header,main{padding:14px}.hero.hero-compact{padding:5px 0 14px}.hero.hero-compact h1{font-size:32px}.quick-section{padding:16px}.national-search>.actions button{flex:1;min-height:44px}}
 
 @media(max-width:700px){.quick-section .quick-basic{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-basic>label:nth-child(1),.quick-basic>label:nth-child(2){grid-column:1/-1}}
+
+/* Draft: direct entry into comparison and local search. */
+.entry-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px}
+.entry-card{display:flex;flex-direction:column;gap:8px;padding:24px;border:1px solid var(--line);border-radius:18px;background:#fff;text-decoration:none;min-width:0;color:var(--green);box-shadow:0 6px 24px #193f3309}
+.entry-card strong{font-size:clamp(22px,3vw,30px);letter-spacing:-.7px;line-height:1.15}
+.entry-card>span:not(.entry-kicker):not(.entry-action){font-size:14px;line-height:1.5;color:var(--muted)}
+.entry-kicker{font-size:11px;font-weight:800;letter-spacing:1.1px}
+.entry-primary{background:#193f33;color:#fff;border-color:#193f33}
+.entry-primary>span:not(.entry-kicker):not(.entry-action){color:#e1eee0}
+.entry-action{margin-top:auto;padding-top:7px;font-size:15px;font-weight:750}
+.entry-card:hover{outline:2px solid #6b9778;outline-offset:3px}
+.entry-card:focus-visible{outline:3px solid #b98926;outline-offset:4px}
+.hero.hero-compact .entry-trust{font-size:12px;max-width:none;margin:12px 0 0;color:var(--muted)}
+.business-card{background:#f5f7f2;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+.business-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.business-grid article{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.business-grid h3{margin:0;font-size:17px}
+.business-grid a{font-weight:650;font-size:13px}
+.catalog-confidence{font-size:12px;font-weight:650;margin:4px 0 10px}
+@media(max-width:640px){.entry-grid,.business-grid{grid-template-columns:1fr;gap:10px}.entry-card{padding:18px;gap:5px}.entry-grid{margin-top:16px}.hero.hero-compact .entry-trust{font-size:11px}}
