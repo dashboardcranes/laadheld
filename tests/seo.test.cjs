@@ -31,3 +31,30 @@ test('guide breadcrumbs describe the visible navigation and canonical URL',async
   assert(html.includes(crumb.itemListElement[1].name));
  }
 });
+
+test('all sitemap pages link to the calculator and internal navigation resolves',async()=>{
+ const {default:w}=await load(),origin='https://laadheld.nl';
+ const get=async path=>w.fetch(new Request(origin+path),{},ctx);
+ const sitemap=await(await get('/sitemap.xml')).text();
+ const paths=[...sitemap.matchAll(/<loc>https:\/\/laadheld\.nl([^<]*)<\/loc>/g)].map(x=>x[1]);
+ assert.equal(paths.length,9);const contents=new Map();
+ for(const path of paths){const r=await get(path);assert.equal(r.status,200);contents.set(path,await r.text())}
+ for(const [path,html] of contents){
+  assert.match(html,/href="(?:\/(?:\?plaats=[a-z-]+)?)?#sneladvies"/);
+  const links=[...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map(x=>x[1]);
+  for(const href of links){const url=new URL(href,origin+path);
+   if(url.origin!==origin)continue;
+   let target=contents.get(url.pathname);if(!target){const r=await get(url.pathname);assert.equal(r.status,200,href);target=await r.text()}
+   if(url.hash)assert.ok(target.includes('id="'+url.hash.slice(1)+'"'),path+' -> '+href);
+  }
+ }
+ assert.match(contents.get('/'),/Wat kost elektrisch laden\?/);
+ assert.match(contents.get('/laadkosten-berekenen/'),/Van accupercentage naar geladen kWh/);
+ assert.match(contents.get('/laadpas-vergelijken/'),/Bij drie gelijke laadbeurten/);
+ assert.match(contents.get('/openbaar-laden/'),/Vergelijk de hele stop/);
+ for(const [city,detail] of Object.entries({'den-haag':'parkeren/parkeervergunning-voor-laadpaal-aanvragen','rotterdam':'rotterdam.nl/pr-kralingse-zoom','amsterdam':'P[+]R Zeeburg','utrecht':'garage Croeselaan','delft':'Jan de Wittstraat'})){
+  const html=contents.get('/laden-'+city+'/');
+  assert.match(html,new RegExp(detail));assert.match(html,/28 december 2026/);
+  assert.doesNotMatch(html,/Naar de live vergelijking/);
+ }
+});
